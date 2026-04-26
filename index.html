@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>How Coding Agents Work</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600;9..144,800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0b0c;
+    --bg-2: #131315;
+    --fg: #f4f1ea;
+    --fg-dim: #8a8580;
+    --fg-faint: #4a4641;
+    --accent: #d97757;
+    --accent-dim: #6b3a26;
+    --rule: #1f1d1c;
+    --green: #7ec27d;
+    --blue: #6ea3d7;
+    --yellow: #d8b34a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+  body { cursor: default; }
+  code, .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; }
+  .serif { font-family: 'Fraunces', 'Times New Roman', serif; font-style: italic; }
+
+  /* deck */
+  .deck {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 6vh 8vw;
+    display: none;
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow: hidden;
+  }
+  .slide.active { display: flex; animation: fade .35s ease-out; }
+  @keyframes fade {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* chrome */
+  .chrome {
+    position: fixed;
+    left: 0; right: 0;
+    pointer-events: none;
+    z-index: 50;
+  }
+  .chrome.top { top: 0; padding: 2.2vh 8vw; display: flex; justify-content: space-between; align-items: baseline; }
+  .chrome.bot { bottom: 0; padding: 2.2vh 8vw; display: flex; justify-content: space-between; align-items: baseline; }
+  .brand {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+  }
+  .brand .dot { color: var(--accent); }
+  .counter {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    color: var(--fg-dim);
+  }
+  .counter .now { color: var(--fg); }
+  .progress {
+    position: fixed;
+    bottom: 0; left: 0;
+    height: 2px;
+    background: var(--accent);
+    transition: width .35s ease;
+    z-index: 60;
+  }
+
+  /* slide labels */
+  .label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 3vh;
+  }
+  .label .num { color: var(--fg-dim); margin-right: 1em; }
+
+  /* type scale */
+  h1.title {
+    font-family: 'Fraunces', serif;
+    font-weight: 300;
+    font-size: clamp(48px, 9vw, 140px);
+    line-height: 0.95;
+    letter-spacing: -0.03em;
+    margin: 0;
+  }
+  h1.title em { font-style: italic; color: var(--accent); }
+  h2 {
+    font-weight: 600;
+    font-size: clamp(34px, 4.6vw, 68px);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin-bottom: 4vh;
+    max-width: 22ch;
+  }
+  h2 em { font-style: italic; font-family: 'Fraunces', serif; font-weight: 400; color: var(--accent); }
+  .lede {
+    font-size: clamp(18px, 1.6vw, 24px);
+    line-height: 1.5;
+    color: var(--fg-dim);
+    max-width: 60ch;
+  }
+  .body {
+    font-size: clamp(16px, 1.2vw, 20px);
+    line-height: 1.55;
+    color: var(--fg);
+    max-width: 70ch;
+  }
+  .body + .body { margin-top: 1.4em; }
+  .small {
+    font-size: clamp(13px, 0.95vw, 15px);
+    color: var(--fg-dim);
+    line-height: 1.5;
+  }
+  hr {
+    border: 0;
+    border-top: 1px solid var(--rule);
+    margin: 3vh 0;
+  }
+
+  /* cover slide */
+  .cover {
+    justify-content: center;
+  }
+  .cover .meta {
+    position: absolute;
+    bottom: 8vh; left: 8vw;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--fg-dim);
+    letter-spacing: 0.1em;
+  }
+  .cover .meta strong { color: var(--fg); font-weight: 500; }
+  .cover .accent-line {
+    width: 80px;
+    height: 4px;
+    background: var(--accent);
+    margin-bottom: 4vh;
+  }
+
+  /* layouts */
+  .row { display: flex; gap: 4vw; flex: 1; min-height: 0; }
+  .col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .col.right { flex: 1.1; }
+
+  /* card / box */
+  .box {
+    border: 1px solid var(--rule);
+    background: var(--bg-2);
+    padding: 24px 28px;
+    border-radius: 4px;
+  }
+  .box.accent {
+    border-left: 3px solid var(--accent);
+  }
+  .box-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+  .box-title.dim { color: var(--fg-dim); }
+
+  /* lists */
+  ul.numbered {
+    list-style: none;
+    counter-reset: item;
+  }
+  ul.numbered li {
+    counter-increment: item;
+    padding: 14px 0;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    gap: 24px;
+    align-items: baseline;
+  }
+  ul.numbered li:first-child { border-top: 0; }
+  ul.numbered li::before {
+    content: counter(item, decimal-leading-zero);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--fg-faint);
+    flex: 0 0 auto;
+    width: 28px;
+  }
+  ul.numbered li strong {
+    font-weight: 600;
+    color: var(--fg);
+    margin-right: 0.5em;
+  }
+  ul.numbered li span {
+    color: var(--fg-dim);
+    font-size: 0.92em;
+  }
+
+  ul.bullets { list-style: none; }
+  ul.bullets li {
+    padding: 8px 0;
+    padding-left: 24px;
+    position: relative;
+    color: var(--fg);
+    font-size: clamp(15px, 1.1vw, 18px);
+    line-height: 1.5;
+  }
+  ul.bullets li::before {
+    content: "→";
+    position: absolute;
+    left: 0;
+    color: var(--accent);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* code blocks */
+  pre {
+    background: #08080a;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 18px 22px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: clamp(12px, 0.95vw, 14px);
+    line-height: 1.65;
+    overflow-x: auto;
+    color: var(--fg);
+  }
+  pre .k { color: var(--accent); }
+  pre .s { color: var(--green); }
+  pre .c { color: var(--fg-faint); font-style: italic; }
+  pre .n { color: var(--blue); }
+  pre .y { color: var(--yellow); }
+
+  /* token bar visualization */
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 2vh;
+    width: 100%;
+    max-width: 720px;
+  }
+  .stack .row-bar {
+    display: grid;
+    grid-template-columns: 200px 1fr 80px;
+    align-items: center;
+    gap: 16px;
+    font-size: 13px;
+  }
+  .stack .row-bar .lbl { color: var(--fg-dim); font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.05em; }
+  .stack .row-bar .bar {
+    height: 24px;
+    background: var(--bg-2);
+    border: 1px solid var(--rule);
+    position: relative;
+    overflow: hidden;
+  }
+  .stack .row-bar .bar .fill {
+    height: 100%;
+    background: var(--accent);
+  }
+  .stack .row-bar .bar .fill.dim { background: var(--accent-dim); }
+  .stack .row-bar .bar .fill.muted { background: #2a2724; }
+  .stack .row-bar .val {
+    color: var(--fg);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    text-align: right;
+  }
+
+  /* loop diagram */
+  .loop-svg { width: 100%; height: 100%; max-height: 60vh; }
+  .loop-svg text {
+    fill: var(--fg);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+  }
+  .loop-svg .node-bg { fill: var(--bg-2); stroke: var(--rule); stroke-width: 1.5; }
+  .loop-svg .node-bg.accent { stroke: var(--accent); }
+  .loop-svg .arrow { stroke: var(--fg-dim); stroke-width: 1.5; fill: none; }
+  .loop-svg .arrow.accent { stroke: var(--accent); }
+  .loop-svg .arrowhead { fill: var(--fg-dim); }
+  .loop-svg .arrowhead.accent { fill: var(--accent); }
+  .loop-svg .lbl { fill: var(--fg-dim); font-size: 11px; }
+  .loop-svg .ttl { fill: var(--fg); font-weight: 600; }
+
+  /* kbd hint */
+  .hint {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--fg-faint);
+    letter-spacing: 0.1em;
+  }
+  .hint kbd {
+    background: var(--bg-2);
+    border: 1px solid var(--rule);
+    border-bottom-width: 2px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    color: var(--fg-dim);
+    margin: 0 2px;
+    font-size: 11px;
+  }
+
+  /* takeaway boxes */
+  .grid-4 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 18px;
+    flex: 1;
+    min-height: 0;
+  }
+  .takeaway {
+    border: 1px solid var(--rule);
+    padding: 24px 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--bg-2);
+    border-radius: 4px;
+  }
+  .takeaway .num {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 56px;
+    color: var(--accent);
+    line-height: 0.9;
+    font-weight: 300;
+  }
+  .takeaway .ttl {
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.2;
+    margin-top: 12px;
+  }
+  .takeaway .desc {
+    font-size: 14px;
+    color: var(--fg-dim);
+    line-height: 1.5;
+    margin-top: 12px;
+  }
+
+  /* anatomy table */
+  table.steps {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: clamp(13px, 1vw, 15px);
+  }
+  table.steps td, table.steps th {
+    padding: 12px 16px 12px 0;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+    vertical-align: top;
+  }
+  table.steps th {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+    font-weight: 500;
+    padding-bottom: 16px;
+  }
+  table.steps tr td:first-child {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--accent);
+    font-size: 13px;
+    width: 60px;
+    white-space: nowrap;
+  }
+  table.steps td.tool {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--fg);
+    width: 110px;
+  }
+  table.steps td.detail { color: var(--fg-dim); }
+  table.steps td.tokens {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--fg-faint);
+    text-align: right;
+    width: 100px;
+  }
+
+  /* divider */
+  .v-rule {
+    width: 1px;
+    background: var(--rule);
+    flex: 0 0 auto;
+  }
+
+  /* annotation */
+  .annot {
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    margin-top: 1.4vh;
+    color: var(--fg-dim);
+    font-size: clamp(13px, 1vw, 15px);
+    line-height: 1.5;
+    max-width: 60ch;
+  }
+  .annot .pip {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--accent);
+    font-size: 12px;
+    flex: 0 0 auto;
+    margin-top: 2px;
+  }
+
+  /* subagent visual */
+  .branch-svg { width: 100%; height: 50vh; }
+
+  /* footnote */
+  .footnote {
+    position: absolute;
+    bottom: 8vh;
+    left: 8vw;
+    right: 8vw;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--fg-faint);
+    letter-spacing: 0.05em;
+  }
+
+  /* responsive narrow */
+  @media (max-width: 900px) {
+    .row { flex-direction: column; gap: 3vh; }
+    .grid-4 { grid-template-columns: 1fr; }
+    .stack .row-bar { grid-template-columns: 100px 1fr 60px; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="chrome top">
+  <div class="brand"><span class="dot">●</span>&nbsp;&nbsp;CODING AGENTS / ARCHITECTURE</div>
+  <div class="counter"><span class="now" id="now">01</span>&nbsp;/&nbsp;<span id="total">14</span></div>
+</div>
+
+<div class="chrome bot">
+  <div class="hint"><kbd>←</kbd><kbd>→</kbd> navigate &nbsp;·&nbsp; <kbd>F</kbd> fullscreen</div>
+  <div class="brand">2026</div>
+</div>
+
+<div class="progress" id="progress" style="width: 7%"></div>
+
+<div class="deck" id="deck">
+
+  <!-- 01 COVER -->
+  <section class="slide cover active">
+    <div class="accent-line"></div>
+    <h1 class="title">How coding<br/>agents <em>actually</em><br/>work.</h1>
+    <div class="meta">
+      AN ARCHITECTURE TOUR OF <strong>CLAUDE CODE</strong><br/>
+      &nbsp;&nbsp;CONTEXT · TOOLS · LOOPS · TRADE-OFFS
+    </div>
+  </section>
+
+  <!-- 02 MENTAL MODEL -->
+  <section class="slide">
+    <div class="label"><span class="num">02</span>THE MENTAL MODEL</div>
+    <h2>An agent is a <em>model</em> in a <em>harness</em>.</h2>
+    <div class="row">
+      <div class="col">
+        <div class="box accent" style="margin-bottom: 18px;">
+          <div class="box-title">THE MODEL — claude opus / sonnet / haiku</div>
+          <p class="body" style="font-size: 17px;">
+            A <strong>stateless</strong> next-token predictor.<br/>
+            Given a context, returns text — or a request to use a tool.<br/>
+            <em class="serif" style="color: var(--fg-dim);">Cannot read files. Cannot run code. Cannot remember.</em>
+          </p>
+        </div>
+        <div class="box accent">
+          <div class="box-title">THE HARNESS — the CLI you run</div>
+          <p class="body" style="font-size: 17px;">
+            A loop that <strong>executes</strong> the model's tool requests, manages the context window, enforces permissions, runs hooks, and persists memory between sessions.
+          </p>
+        </div>
+      </div>
+      <div class="col" style="justify-content: center;">
+        <div class="annot"><span class="pip">→</span><span>Everything that feels like "Claude doing something" is actually <strong>the harness doing it</strong> on the model's instruction.</span></div>
+        <div class="annot"><span class="pip">→</span><span>The model is the same model OpenAI's Codex or Cursor talks to — the <strong>harness is the product</strong>.</span></div>
+        <div class="annot"><span class="pip">→</span><span>Different harnesses (Claude Code, Cursor, Aider) wrap the same models with different tools and policies.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 THE LOOP -->
+  <section class="slide">
+    <div class="label"><span class="num">03</span>THE AGENT LOOP</div>
+    <h2>The model talks. The harness <em>does</em>.</h2>
+    <div class="row" style="align-items: center;">
+      <div class="col" style="flex: 1.4;">
+        <svg class="loop-svg" viewBox="0 0 720 420" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+              <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/>
+            </marker>
+            <marker id="aha" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+              <path d="M0,0 L10,5 L0,10 z" class="arrowhead accent"/>
+            </marker>
+          </defs>
+
+          <rect x="40" y="170" width="140" height="80" rx="3" class="node-bg"/>
+          <text x="110" y="208" text-anchor="middle">USER</text>
+          <text x="110" y="226" text-anchor="middle" class="lbl">"fix the bug"</text>
+
+          <rect x="280" y="40" width="160" height="80" rx="3" class="node-bg accent"/>
+          <text x="360" y="78" text-anchor="middle" class="ttl">MODEL</text>
+          <text x="360" y="96" text-anchor="middle" class="lbl">decides next action</text>
+
+          <rect x="280" y="300" width="160" height="80" rx="3" class="node-bg"/>
+          <text x="360" y="338" text-anchor="middle">HARNESS</text>
+          <text x="360" y="356" text-anchor="middle" class="lbl">executes tool</text>
+
+          <rect x="540" y="170" width="140" height="80" rx="3" class="node-bg"/>
+          <text x="610" y="200" text-anchor="middle">FILESYSTEM</text>
+          <text x="610" y="218" text-anchor="middle" class="lbl">+ shell</text>
+          <text x="610" y="236" text-anchor="middle" class="lbl">+ network</text>
+
+          <path d="M180 195 Q 230 100 280 80" class="arrow" marker-end="url(#ah)"/>
+          <text x="200" y="135" class="lbl">prompt</text>
+
+          <path d="M440 90 Q 500 90 540 180" class="arrow accent" marker-end="url(#aha)"/>
+          <text x="510" y="100" class="lbl">tool_use</text>
+
+          <path d="M610 250 Q 610 320 440 340" class="arrow" marker-end="url(#ah)"/>
+          <text x="540" y="305" class="lbl">result</text>
+
+          <path d="M280 340 Q 230 340 200 260" class="arrow" marker-end="url(#ah)"/>
+          <text x="195" y="305" class="lbl">final answer</text>
+
+          <path d="M360 300 Q 360 220 360 120" class="arrow" stroke-dasharray="4 4" marker-end="url(#ah)"/>
+          <text x="370" y="220" class="lbl">tool_result</text>
+        </svg>
+      </div>
+      <div class="col">
+        <div class="annot"><span class="pip">01</span><span><strong>Loop until done.</strong> The model returns either text (we're done) or a tool_use block (do this, send back the result, ask again).</span></div>
+        <div class="annot"><span class="pip">02</span><span><strong>Each turn re-sends everything.</strong> The model has no memory between API calls — the harness re-attaches the full conversation each time.</span></div>
+        <div class="annot"><span class="pip">03</span><span><strong>Multiple tools per turn.</strong> The model can request several tool calls in parallel; the harness fans them out.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 CONTEXT WINDOW -->
+  <section class="slide">
+    <div class="label"><span class="num">04</span>WHAT'S IN THE CONTEXT WINDOW</div>
+    <h2>Every API call ships <em>all of this</em>, every time.</h2>
+    <div class="row">
+      <div class="col">
+        <div class="stack">
+          <div class="row-bar"><span class="lbl">SYSTEM PROMPT</span><div class="bar"><div class="fill" style="width: 40%"></div></div><span class="val">~8k tok</span></div>
+          <div class="row-bar"><span class="lbl">TOOL SCHEMAS</span><div class="bar"><div class="fill" style="width: 22%"></div></div><span class="val">~5k tok</span></div>
+          <div class="row-bar"><span class="lbl">CLAUDE.MD</span><div class="bar"><div class="fill dim" style="width: 6%"></div></div><span class="val">~1k tok</span></div>
+          <div class="row-bar"><span class="lbl">SKILLS LOADED</span><div class="bar"><div class="fill dim" style="width: 10%"></div></div><span class="val">~2k tok</span></div>
+          <div class="row-bar"><span class="lbl">CONVERSATION</span><div class="bar"><div class="fill" style="width: 60%"></div></div><span class="val">~30k tok</span></div>
+          <div class="row-bar"><span class="lbl">TOOL RESULTS</span><div class="bar"><div class="fill" style="width: 75%"></div></div><span class="val">~50k tok</span></div>
+          <div class="row-bar"><span class="lbl">YOUR MESSAGE</span><div class="bar"><div class="fill muted" style="width: 4%"></div></div><span class="val">~200 tok</span></div>
+        </div>
+        <p class="small" style="margin-top: 2vh;">Sample 200k context usage for an active session. Bars are illustrative.</p>
+      </div>
+      <div class="col">
+        <p class="body">Three things bloat fastest:</p>
+        <ul class="bullets" style="margin-top: 1vh;">
+          <li><strong>Tool results.</strong> Every <code>Read</code>, <code>Grep</code>, and <code>Bash</code> output stays in context forever — until compression.</li>
+          <li><strong>Tool schemas.</strong> Every available tool's JSON Schema is sent every turn. MCP servers add 1-3k tokens each.</li>
+          <li><strong>System prompt.</strong> Behavioral rules + environment + tool docs. ~8k tokens before you say a word.</li>
+        </ul>
+        <hr/>
+        <div class="annot"><span class="pip">→</span><span><strong>Limits:</strong> 200k tokens (Sonnet 4.6) or 1M tokens (Opus 4.7 1M). Both fill faster than you'd think.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 SYSTEM PROMPT -->
+  <section class="slide">
+    <div class="label"><span class="num">05</span>THE SYSTEM PROMPT</div>
+    <h2>The hidden 8k tokens shipped <em>before you type</em>.</h2>
+    <div class="row">
+      <div class="col">
+<pre><span class="c"># 1. Identity & guardrails</span>
+You are Claude Code, Anthropic's official CLI...
+IMPORTANT: Refuse destructive techniques, mass targeting...
+
+<span class="c"># 2. Behavioral rules</span>
+Don't add error handling for scenarios that can't happen.
+Default to writing no comments.
+Match responses to the task...
+
+<span class="c"># 3. Environment</span>
+Working dir: /Users/you/project
+Platform: darwin · Shell: zsh
+Model: claude-opus-4-7
+Today: 2026-04-25
+
+<span class="c"># 4. Tool catalog (one entry per tool)</span>
+<span class="k">&lt;function&gt;</span>{<span class="n">"name"</span>: <span class="s">"Read"</span>, <span class="n">"description"</span>: ...,
+  <span class="n">"parameters"</span>: { <span class="y">JSONSchema</span> }}<span class="k">&lt;/function&gt;</span>
+<span class="k">&lt;function&gt;</span>{<span class="n">"name"</span>: <span class="s">"Bash"</span>, ...}<span class="k">&lt;/function&gt;</span>
+<span class="c">// ...20+ more...</span>
+
+<span class="c"># 5. Project memory (auto-loaded)</span>
+@CLAUDE.md contents inlined here</pre>
+      </div>
+      <div class="col">
+        <p class="body">The system prompt is <strong>compiled at session start</strong> from layered sources:</p>
+        <ul class="bullets" style="margin-top: 1.5vh;">
+          <li>Anthropic's baseline rules (shipped with the CLI)</li>
+          <li>Tool definitions (built-ins + your MCP servers)</li>
+          <li>Your <code>~/.claude/CLAUDE.md</code> (global)</li>
+          <li>Your <code>./CLAUDE.md</code> (project)</li>
+          <li>Environment metadata (cwd, OS, model, date)</li>
+        </ul>
+        <hr/>
+        <p class="small">This is why <span class="serif" style="color: var(--accent);">CLAUDE.md sprawl is expensive</span> — every line is paid for on every API call (until cached).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 TOOLS -->
+  <section class="slide">
+    <div class="label"><span class="num">06</span>TOOLS — THE AGENT'S API TO REALITY</div>
+    <h2>Tools are what turn text-generation into <em>action</em>.</h2>
+    <div class="row">
+      <div class="col">
+        <ul class="numbered">
+          <li><strong>Read</strong> <span>open a file at a path, optionally a slice</span></li>
+          <li><strong>Edit / Write</strong> <span>modify or create files</span></li>
+          <li><strong>Grep / Glob</strong> <span>search code by regex or pattern</span></li>
+          <li><strong>Bash</strong> <span>execute arbitrary shell — the escape hatch</span></li>
+          <li><strong>WebFetch / WebSearch</strong> <span>read the internet</span></li>
+          <li><strong>Agent</strong> <span>spawn a subagent with isolated context</span></li>
+          <li><strong>TaskCreate / Update</strong> <span>persistent todo state</span></li>
+          <li><strong>MCP tools</strong> <span>any external server you've connected</span></li>
+        </ul>
+      </div>
+      <div class="col">
+        <div class="box">
+          <div class="box-title dim">EACH TOOL IS DECLARED LIKE THIS</div>
+<pre style="margin-top: 12px; border: 0; padding: 0; background: transparent;">{
+  <span class="n">"name"</span>: <span class="s">"Read"</span>,
+  <span class="n">"description"</span>: <span class="s">"Reads a file from..."</span>,
+  <span class="n">"parameters"</span>: {
+    <span class="n">"type"</span>: <span class="s">"object"</span>,
+    <span class="n">"properties"</span>: {
+      <span class="n">"file_path"</span>: { <span class="n">"type"</span>: <span class="s">"string"</span> },
+      <span class="n">"offset"</span>:    { <span class="n">"type"</span>: <span class="s">"integer"</span> },
+      <span class="n">"limit"</span>:     { <span class="n">"type"</span>: <span class="s">"integer"</span> }
+    },
+    <span class="n">"required"</span>: [<span class="s">"file_path"</span>]
+  }
+}</pre>
+        </div>
+        <div class="annot" style="margin-top: 2vh;"><span class="pip">→</span><span>The model is <strong>fine-tuned to emit valid tool calls</strong> in this schema. The harness validates and executes.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 07 PROTOCOL -->
+  <section class="slide">
+    <div class="label"><span class="num">07</span>THE TOOL-USE PROTOCOL</div>
+    <h2>One turn, in actual API shape.</h2>
+    <div class="row">
+      <div class="col">
+        <div class="box-title">→ MODEL OUTPUT</div>
+<pre>{
+  <span class="n">"role"</span>: <span class="s">"assistant"</span>,
+  <span class="n">"content"</span>: [
+    { <span class="n">"type"</span>: <span class="s">"text"</span>,
+      <span class="n">"text"</span>: <span class="s">"I'll check auth.ts."</span> },
+    { <span class="n">"type"</span>: <span class="s">"tool_use"</span>,
+      <span class="n">"id"</span>:   <span class="s">"toolu_01ABC..."</span>,
+      <span class="n">"name"</span>: <span class="s">"Read"</span>,
+      <span class="n">"input"</span>: {
+        <span class="n">"file_path"</span>: <span class="s">"/src/auth.ts"</span>
+      }}
+  ],
+  <span class="n">"stop_reason"</span>: <span class="s">"tool_use"</span>
+}</pre>
+      </div>
+      <div class="col">
+        <div class="box-title">← HARNESS RESPONSE (next turn)</div>
+<pre>{
+  <span class="n">"role"</span>: <span class="s">"user"</span>,
+  <span class="n">"content"</span>: [
+    { <span class="n">"type"</span>: <span class="s">"tool_result"</span>,
+      <span class="n">"tool_use_id"</span>: <span class="s">"toolu_01ABC..."</span>,
+      <span class="n">"content"</span>: <span class="s">"1: import { hash } ..."</span>
+    }
+  ]
+}</pre>
+        <div class="annot" style="margin-top: 2vh;">
+          <span class="pip">→</span><span>The harness sends the full prior conversation + this tool_result, and the model picks up exactly where it left off — possibly requesting <em>another</em> tool, possibly answering.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 08 BIG PROJECTS -->
+  <section class="slide">
+    <div class="label"><span class="num">08</span>WORKING WITH BIG CODEBASES</div>
+    <h2>The agent <em>never</em> loads your codebase.</h2>
+    <div class="row">
+      <div class="col">
+        <p class="body">A 50k-file repo at 30 lines/file is roughly <strong>~6 million tokens</strong> — 30× a 200k window, 6× even Opus 1M.</p>
+        <p class="body" style="margin-top: 1.5em;">So the agent <strong>searches first, reads selectively</strong>:</p>
+        <ul class="bullets" style="margin-top: 1vh;">
+          <li><code>Glob</code> for filename patterns (<span class="mono" style="color:var(--accent)">**/auth*.ts</span>)</li>
+          <li><code>Grep</code> for symbols, strings, references</li>
+          <li><code>Read</code> only the matched files — often just slices via <code>offset/limit</code></li>
+          <li>Build a working set of ~5-20 files in context, not 5000</li>
+        </ul>
+        <hr/>
+        <p class="small">The agent treats your codebase like a <span class="serif" style="color: var(--accent);">searchable database</span>, not a file to load.</p>
+      </div>
+      <div class="col">
+        <div class="box accent">
+          <div class="box-title">TYPICAL FLOW FOR "FIX THE LOGIN BUG"</div>
+<pre style="margin-top: 12px;"><span class="c"># 1. locate</span>
+Grep(<span class="s">"login"</span>, glob=<span class="s">"src/**/*.ts"</span>)
+  <span class="c">→ 12 hits across 4 files</span>
+
+<span class="c"># 2. narrow</span>
+Read(<span class="s">"src/auth/login.ts"</span>)
+  <span class="c">→ 240 lines, 1.8k tokens</span>
+
+<span class="c"># 3. cross-ref</span>
+Grep(<span class="s">"validateSession"</span>)
+  <span class="c">→ Read session.ts:40-90</span>
+
+<span class="c"># 4. fix</span>
+Edit(login.ts, ...)
+
+<span class="c"># 5. verify</span>
+Bash(<span class="s">"npm test auth"</span>)</pre>
+          <p class="small" style="margin-top: 14px;">Total context used: ~8k tokens for the working set, not 6 million.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 09 PROMPT CACHING -->
+  <section class="slide">
+    <div class="label"><span class="num">09</span>PROMPT CACHING</div>
+    <h2>Why every turn isn't <em>painfully slow</em>.</h2>
+    <div class="row">
+      <div class="col">
+        <p class="body">If every API call ships ~80k tokens, why does it feel fast?</p>
+        <p class="body" style="margin-top: 1.5em;"><strong>Anthropic caches the prefix of your conversation</strong> for ~5 minutes. Re-sending the same prefix on the next turn is:</p>
+        <ul class="bullets" style="margin-top: 1vh;">
+          <li><strong>~10× cheaper</strong> than uncached input tokens</li>
+          <li><strong>Significantly lower latency</strong> — no re-encoding</li>
+        </ul>
+        <hr/>
+        <div class="annot"><span class="pip">→</span><span>The harness orders content carefully: <strong>stable stuff first</strong> (system prompt, tools, CLAUDE.md), volatile stuff last (your latest message). Stable prefix → high cache hit.</span></div>
+      </div>
+      <div class="col">
+        <div class="box">
+          <div class="box-title">CACHE STATE OVER A SESSION</div>
+          <div class="stack" style="margin-top: 18px;">
+            <div class="row-bar"><span class="lbl">turn 1 · cold</span><div class="bar"><div class="fill muted" style="width: 100%"></div></div><span class="val">80k</span></div>
+            <div class="row-bar"><span class="lbl">turn 2 · warm</span><div class="bar"><div class="fill" style="width: 8%"></div><div class="fill muted" style="width: 92%; position: absolute; left: 8%; top: 0;"></div></div><span class="val">+5k</span></div>
+            <div class="row-bar"><span class="lbl">turn 3 · warm</span><div class="bar"><div class="fill" style="width: 5%"></div><div class="fill muted" style="width: 95%; position: absolute; left: 5%; top: 0;"></div></div><span class="val">+3k</span></div>
+            <div class="row-bar"><span class="lbl">turn 4 · 5min gap</span><div class="bar"><div class="fill muted" style="width: 100%"></div></div><span class="val">82k</span></div>
+          </div>
+          <p class="small" style="margin-top: 18px;">Solid bar = cached prefix (cheap). Highlighted = new tokens (full price).</p>
+        </div>
+        <div class="annot" style="margin-top: 2vh;"><span class="pip">→</span><span>This is also why <strong>auto-compacting context</strong> is risky — it invalidates the cache.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 COMPRESSION -->
+  <section class="slide">
+    <div class="label"><span class="num">10</span>WHEN THE WINDOW FILLS UP</div>
+    <h2>Compression: <em>summarize and forget.</em></h2>
+    <div class="row">
+      <div class="col">
+        <p class="body">As the conversation approaches the model's context limit, the harness <strong>auto-compresses older messages</strong>:</p>
+        <ul class="bullets" style="margin-top: 1vh;">
+          <li>Older turns → summarized into a single block by a small fast model</li>
+          <li>Recent turns → kept verbatim</li>
+          <li>Currently-loaded files → re-read on demand if referenced</li>
+          <li>Tasks, plans, memory files → preserved (they live outside the conversation)</li>
+        </ul>
+        <hr/>
+        <p class="body"><strong>Cost:</strong> the agent will sometimes "forget" a specific quoted line from 200 turns ago. <strong>Benefit:</strong> the conversation never ends from a hard token wall.</p>
+      </div>
+      <div class="col">
+        <svg viewBox="0 0 500 360" style="width: 100%; height: auto;" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <linearGradient id="grad" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stop-color="#d97757" stop-opacity="0.5"/>
+              <stop offset="100%" stop-color="#d97757" stop-opacity="0.05"/>
+            </linearGradient>
+          </defs>
+          <text x="20" y="30" fill="#8a8580" font-family="JetBrains Mono" font-size="11" letter-spacing="1.5">BEFORE</text>
+          <g>
+            <rect x="20" y="50" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="20" y="68" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="20" y="86" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="20" y="104" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="20" y="122" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="20" y="140" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="20" y="158" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="20" y="176" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="20" y="194" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="20" y="212" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="20" y="230" width="200" height="14" fill="#d97757"/>
+            <rect x="20" y="248" width="200" height="14" fill="#d97757"/>
+          </g>
+          <text x="20" y="280" fill="#4a4641" font-family="JetBrains Mono" font-size="10">≈ 195k tokens · approaching limit</text>
+
+          <text x="280" y="30" fill="#d97757" font-family="JetBrains Mono" font-size="11" letter-spacing="1.5">AFTER</text>
+          <g>
+            <rect x="280" y="50" width="200" height="60" fill="url(#grad)" stroke="#d97757" stroke-width="1"/>
+            <text x="290" y="76" fill="#d97757" font-family="JetBrains Mono" font-size="10">summary of</text>
+            <text x="290" y="92" fill="#d97757" font-family="JetBrains Mono" font-size="10">turns 1–18</text>
+
+            <rect x="280" y="120" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="280" y="138" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="280" y="156" width="200" height="14" fill="#1f1d1c"/>
+            <rect x="280" y="174" width="200" height="14" fill="#d97757"/>
+            <rect x="280" y="192" width="200" height="14" fill="#d97757"/>
+          </g>
+          <text x="280" y="230" fill="#4a4641" font-family="JetBrains Mono" font-size="10">≈ 60k tokens · breathing room</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11 SUBAGENTS -->
+  <section class="slide">
+    <div class="label"><span class="num">11</span>SUBAGENTS</div>
+    <h2>Branching for <em>isolated</em> context.</h2>
+    <div class="row">
+      <div class="col" style="flex: 1.1;">
+        <svg viewBox="0 0 480 320" style="width: 100%; height: auto;">
+          <defs>
+            <marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+              <path d="M0,0 L10,5 L0,10 z" fill="#8a8580"/>
+            </marker>
+          </defs>
+          <rect x="180" y="20" width="120" height="50" rx="3" fill="#131315" stroke="#d97757" stroke-width="1.5"/>
+          <text x="240" y="42" text-anchor="middle" fill="#f4f1ea" font-family="JetBrains Mono" font-size="12">PARENT</text>
+          <text x="240" y="58" text-anchor="middle" fill="#8a8580" font-family="JetBrains Mono" font-size="10">main thread</text>
+
+          <line x1="240" y1="70" x2="80"  y2="130" stroke="#8a8580" stroke-width="1.2" marker-end="url(#ah2)"/>
+          <line x1="240" y1="70" x2="240" y2="130" stroke="#8a8580" stroke-width="1.2" marker-end="url(#ah2)"/>
+          <line x1="240" y1="70" x2="400" y2="130" stroke="#8a8580" stroke-width="1.2" marker-end="url(#ah2)"/>
+
+          <rect x="20"  y="135" width="120" height="50" rx="3" fill="#131315" stroke="#1f1d1c"/>
+          <text x="80"  y="158" text-anchor="middle" fill="#f4f1ea" font-family="JetBrains Mono" font-size="11">EXPLORE</text>
+          <text x="80"  y="174" text-anchor="middle" fill="#8a8580" font-family="JetBrains Mono" font-size="9">codebase scan</text>
+
+          <rect x="180" y="135" width="120" height="50" rx="3" fill="#131315" stroke="#1f1d1c"/>
+          <text x="240" y="158" text-anchor="middle" fill="#f4f1ea" font-family="JetBrains Mono" font-size="11">REVIEWER</text>
+          <text x="240" y="174" text-anchor="middle" fill="#8a8580" font-family="JetBrains Mono" font-size="9">specialist</text>
+
+          <rect x="340" y="135" width="120" height="50" rx="3" fill="#131315" stroke="#1f1d1c"/>
+          <text x="400" y="158" text-anchor="middle" fill="#f4f1ea" font-family="JetBrains Mono" font-size="11">RESEARCH</text>
+          <text x="400" y="174" text-anchor="middle" fill="#8a8580" font-family="JetBrains Mono" font-size="9">web fetches</text>
+
+          <line x1="80"  y1="185" x2="200" y2="240" stroke="#d97757" stroke-width="1.2" marker-end="url(#ah2)"/>
+          <line x1="240" y1="185" x2="240" y2="240" stroke="#d97757" stroke-width="1.2" marker-end="url(#ah2)"/>
+          <line x1="400" y1="185" x2="280" y2="240" stroke="#d97757" stroke-width="1.2" marker-end="url(#ah2)"/>
+
+          <rect x="180" y="245" width="120" height="50" rx="3" fill="#131315" stroke="#d97757" stroke-width="1.5"/>
+          <text x="240" y="267" text-anchor="middle" fill="#f4f1ea" font-family="JetBrains Mono" font-size="12">PARENT</text>
+          <text x="240" y="283" text-anchor="middle" fill="#d97757" font-family="JetBrains Mono" font-size="10">three summaries</text>
+        </svg>
+      </div>
+      <div class="col">
+        <p class="body">Each subagent runs with its <strong>own fresh context window</strong>. It explores, reads, calls tools — and returns a single message back.</p>
+        <ul class="bullets" style="margin-top: 1.5vh;">
+          <li><strong>Context isolation</strong> — 50 file reads in a subagent cost the parent ~500 tokens (just the summary).</li>
+          <li><strong>Parallelism</strong> — fan out 3-5 subagents at once for independent work.</li>
+          <li><strong>Specialization</strong> — code reviewer, security auditor, doc lookup, each with its own system prompt.</li>
+        </ul>
+        <hr/>
+        <p class="small">Trade-off: the parent only gets the subagent's <span class="serif" style="color: var(--accent);">written summary</span>, not its raw reasoning. Bad subagent = silent loss of fidelity.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12 PERSISTENCE -->
+  <section class="slide">
+    <div class="label"><span class="num">12</span>PERSISTENCE — BEYOND ONE SESSION</div>
+    <h2>Four layers of <em>memory</em>.</h2>
+    <div class="grid-4">
+      <div class="takeaway">
+        <div class="num">01</div>
+        <div>
+          <div class="ttl">CLAUDE.md</div>
+          <div class="desc">Loaded into the system prompt every session. Project conventions, build commands, behavioral rules. The agent reads it before you speak.</div>
+        </div>
+      </div>
+      <div class="takeaway">
+        <div class="num">02</div>
+        <div>
+          <div class="ttl">Skills</div>
+          <div class="desc">Loaded on-demand by name. Multi-step workflows, specialized knowledge, slash commands. Cheap when unused, available when needed.</div>
+        </div>
+      </div>
+      <div class="takeaway">
+        <div class="num">03</div>
+        <div>
+          <div class="ttl">Memory files</div>
+          <div class="desc">Cross-session knowledge: who you are, what you're working on, feedback you've given. Indexed and selectively recalled.</div>
+        </div>
+      </div>
+      <div class="takeaway">
+        <div class="num">04</div>
+        <div>
+          <div class="ttl">Hooks</div>
+          <div class="desc">Not memory — but persistent enforcement. PreToolUse / PostToolUse / Stop scripts the harness runs deterministically, regardless of what the model says.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 13 ANATOMY -->
+  <section class="slide">
+    <div class="label"><span class="num">13</span>ANATOMY OF ONE INTERACTION</div>
+    <h2>"<em>fix the failing auth test</em>"</h2>
+    <table class="steps">
+      <thead>
+        <tr><th>turn</th><th>tool</th><th>what happened</th><th>tokens used</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0</td><td class="tool">—</td><td class="detail">Session opens. System prompt + CLAUDE.md loaded.</td><td class="tokens">12,400</td></tr>
+        <tr><td>1</td><td class="tool">Bash</td><td class="detail"><code>npm test -- --grep auth</code> → 1 failing test in <code>auth.test.ts</code></td><td class="tokens">+1,800</td></tr>
+        <tr><td>2</td><td class="tool">Read</td><td class="detail">Open the failing test file</td><td class="tokens">+2,100</td></tr>
+        <tr><td>3</td><td class="tool">Grep</td><td class="detail">Find the function under test → <code>validateToken</code></td><td class="tokens">+400</td></tr>
+        <tr><td>4</td><td class="tool">Read</td><td class="detail">Open <code>auth/validate.ts</code> lines 40-120</td><td class="tokens">+1,200</td></tr>
+        <tr><td>5</td><td class="tool">—</td><td class="detail"><span class="serif" style="color: var(--accent);">Model reasons</span>: bug is missing null check on expiry</td><td class="tokens">+600</td></tr>
+        <tr><td>6</td><td class="tool">Edit</td><td class="detail">Add null check at validate.ts:78</td><td class="tokens">+300</td></tr>
+        <tr><td>7</td><td class="tool">Bash</td><td class="detail">Re-run the test → passes</td><td class="tokens">+800</td></tr>
+        <tr><td>8</td><td class="tool">—</td><td class="detail">Final answer: "Fixed. Root cause: ..."</td><td class="tokens">+200</td></tr>
+      </tbody>
+    </table>
+    <p class="small" style="margin-top: 3vh;">Total context after task: <strong style="color: var(--fg);">~19,800 tokens</strong>. The 50k-line repo was never loaded — the agent <em>navigated</em> it.</p>
+  </section>
+
+  <!-- 14 TAKEAWAYS -->
+  <section class="slide">
+    <div class="label"><span class="num">14</span>THE FIVE THINGS TO REMEMBER</div>
+    <h2>The mental model, <em>compressed</em>.</h2>
+    <div class="grid-4" style="grid-template-rows: 1fr 1fr 1fr; grid-template-columns: 1fr 1fr;">
+      <div class="takeaway">
+        <div class="num">i</div>
+        <div>
+          <div class="ttl">Model + Harness</div>
+          <div class="desc">The model decides; the harness does. Same model, different harnesses = different products.</div>
+        </div>
+      </div>
+      <div class="takeaway">
+        <div class="num">ii</div>
+        <div>
+          <div class="ttl">Stateless turn, stateful loop</div>
+          <div class="desc">The model has no memory between API calls. The harness re-sends everything every turn.</div>
+        </div>
+      </div>
+      <div class="takeaway">
+        <div class="num">iii</div>
+        <div>
+          <div class="ttl">Search, don't load</div>
+          <div class="desc">Big codebases work because the agent navigates with grep and read, not by stuffing files in context.</div>
+        </div>
+      </div>
+      <div class="takeaway">
+        <div class="num">iv</div>
+        <div>
+          <div class="ttl">Caching is the speed</div>
+          <div class="desc">Stable prefix → cached prefix → fast, cheap turns. Reorder context to maximize cache hits.</div>
+        </div>
+      </div>
+      <div class="takeaway" style="grid-column: span 2;">
+        <div class="num">v</div>
+        <div>
+          <div class="ttl">CLAUDE.md is the highest-leverage knob you have</div>
+          <div class="desc">Every line ships with every API call (until cached). Make each one earn its tokens — and use hooks for anything that must happen deterministically.</div>
+        </div>
+      </div>
+    </div>
+    <div class="footnote">END · 14/14 · <span class="serif">how coding agents actually work</span></div>
+  </section>
+
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total = slides.length;
+  document.getElementById('total').textContent = String(total).padStart(2, '0');
+  let idx = 0;
+
+  function go(n) {
+    n = Math.max(0, Math.min(total - 1, n));
+    if (n === idx) return;
+    slides[idx].classList.remove('active');
+    slides[n].classList.add('active');
+    idx = n;
+    document.getElementById('now').textContent = String(n + 1).padStart(2, '0');
+    document.getElementById('progress').style.width = (((n + 1) / total) * 100).toFixed(1) + '%';
+    location.hash = String(n + 1);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(idx + 1); }
+    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(idx - 1); }
+    else if (e.key === 'Home') { go(0); }
+    else if (e.key === 'End') { go(total - 1); }
+    else if (e.key.toLowerCase() === 'f') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+      else document.exitFullscreen();
+    }
+    else if (/^[0-9]$/.test(e.key)) {
+      const n = parseInt(e.key, 10);
+      if (n >= 1 && n <= total) go(n - 1);
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('a, button, input, kbd')) return;
+    const w = window.innerWidth;
+    if (e.clientX > w * 0.5) go(idx + 1); else go(idx - 1);
+  });
+
+  // hash navigation
+  if (location.hash) {
+    const n = parseInt(location.hash.slice(1), 10);
+    if (n >= 1 && n <= total) go(n - 1);
+  }
+</script>
+</body>
+</html>
